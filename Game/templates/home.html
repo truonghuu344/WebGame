@@ -1,0 +1,31 @@
+{% extends 'Game/base.html' %}
+{% block title %} GameHub - Chơi game miễn phí {% endblock %}
+
+{% block content %} 
+{% for game in games %}
+<a href="{% url 'game:detail' game.slug %}" 
+    style="--accent:{{ game.accent_color }};
+    animation-delay: {{ forloop.counter0|floatformat:0 }}00ms;">
+    <span class="card-badge badge-{{ game.difficulty }}">
+        {{ game.difficulty }}
+    </span>
+    Best: <strong> {{ game.get_high_score }} </strong>
+</a>
+{% empty %}
+    <p> Chưa có game nào </p>
+{% endfor %}
+{% endblock %}
+{% block extra_js %}
+<script>
+document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        const f = this.dataset.filter;
+        document.querySelectorAll('.game-card').forEach(c => {
+            c.style.display = (f === 'all' || c.dataset.genre === f) ? '' : 'none';
+        }));
+    });
+});
+</script>
+{% endblock %}

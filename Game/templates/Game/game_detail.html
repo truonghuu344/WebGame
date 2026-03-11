@@ -1,0 +1,60 @@
+{% extends 'Game/base.html' %}
+{% block title %}{{ game.title }} - GameHub{% endblock %}
+
+{% block extra_head %}
+<style>
+  :root { --accent: {{ game.accent_color }}; }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="container">
+  <div class="detail">
+    <div class="detail-head" style="border-color: var(--accent);">
+      <div class="detail-icon">{{ game.icon }}</div>
+      <div class="detail-info">
+        <h1>{{ game.title }}</h1>
+        <p class="muted">{{ game.short_desc }}</p>
+        <div class="detail-tags">
+          <span class="pill">{{ game.genre }}</span>
+          <span class="pill">{{ game.players }}</span>
+          <span class="pill">{{ game.difficulty }}</span>
+        </div>
+      </div>
+      <div class="detail-actions">
+        <a class="btn" style="background: var(--accent);" href="{% url 'game:play' game.slug %}">Chơi ngay</a>
+      </div>
+    </div>
+
+    <div class="detail-grid">
+      <section class="panel">
+        <h2>Hướng dẫn</h2>
+        <p><strong>Controls:</strong> {{ game.controls }}</p>
+        {% if game.tip %}<p><strong>Tip:</strong> {{ game.tip }}</p>{% endif %}
+      </section>
+
+      <section class="panel">
+        <h2>Thống kê</h2>
+        <p>High score: <strong>{{ high_score }}</strong></p>
+        <p>Lượt chơi: <strong>{{ play_count }}</strong></p>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Bảng xếp hạng</h2>
+      {% if top_scores %}
+        <ol class="leaderboard">
+          {% for s in top_scores %}
+            <li>
+              <span class="lb-name">Top {{ forloop.counter }} — {{ s.player_name }}</span>
+              <span class="lb-score">{{ s.score }}</span>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="muted">Chưa có điểm nào.</p>
+      {% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}

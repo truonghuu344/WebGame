@@ -1,0 +1,474 @@
+{% extends 'Game/base.html' %}
+
+{% block title %}Chơi {{ game.title }} - GameHub{% endblock %}
+
+{% block extra_head %}
+<style>
+  :root { --accent: {{ game.accent_color }}; }
+  .game-shell { display: grid; gap: 16px; }
+  .game-top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .game-top h1 { margin:0; font-size: 22px; }
+  .scorebox { display:flex; gap:10px; align-items:center; }
+  .scorebox .val { font-weight: 700; }
+  .canvas-wrap { border: 1px solid rgba(255,255,255,.12); border-radius: 16px; overflow: hidden; }
+  canvas { display:block; width: 480px; height: 480px; max-width: 100%; background:#0d0d1a; }
+  .hint { color: rgba(255,255,255,.72); }
+
+  /* 2048 UI */
+  .g2048-wrap { position: relative; width: 100%; aspect-ratio: 1/1; max-width: 520px; margin: 0 auto; }
+  .g2048-board {
+    position: absolute; inset: 0;
+    padding: 14px;
+    background: linear-gradient(180deg, rgba(2,6,23,.92), rgba(2,6,23,.75));
+  }
+  .g2048-grid {
+    position: absolute; inset: 14px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 12px;
+  }
+  .g2048-cell {
+    background: rgba(15,23,42,.55);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 14px;
+  }
+  .g2048-tiles {
+    position: absolute; inset: 14px;
+    pointer-events: none;
+  }
+  .g2048-tile {
+    position: absolute;
+    width: calc((100% - 12px * 3) / 4);
+    height: calc((100% - 12px * 3) / 4);
+    border-radius: 14px;
+    display:flex; align-items:center; justify-content:center;
+    font-weight: 900;
+    letter-spacing: .3px;
+    color: #0b1020;
+    box-shadow: 0 12px 28px rgba(0,0,0,.35);
+    transform: translate(var(--x), var(--y));
+    transition: transform 120ms ease;
+    will-change: transform;
+    user-select: none;
+  }
+  .g2048-tile.spawn { animation: g2048Pop 140ms ease-out; }
+  .g2048-tile.merge { animation: g2048Merge 160ms ease-out; }
+  @keyframes g2048Pop { from { transform: translate(var(--x), var(--y)) scale(.6); } to { transform: translate(var(--x), var(--y)) scale(1); } }
+  @keyframes g2048Merge { 0% { transform: translate(var(--x), var(--y)) scale(1); } 55% { transform: translate(var(--x), var(--y)) scale(1.12); } 100% { transform: translate(var(--x), var(--y)) scale(1); } }
+
+  .g2048-overlay {
+    position: absolute; inset: 0;
+    display:none;
+    align-items:center; justify-content:center;
+    background: rgba(0,0,0,.45);
+    backdrop-filter: blur(6px);
+  }
+  .g2048-overlay.show { display:flex; }
+  .g2048-modal {
+    width: min(360px, calc(100% - 36px));
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.14);
+    background: rgba(2,6,23,.9);
+    padding: 14px;
+  }
+  .g2048-modal h2 { margin: 0 0 6px; font-size: 18px; }
+  .g2048-modal p { margin: 0 0 12px; color: rgba(255,255,255,.75); }
+  .g2048-modal .row { display:flex; gap:10px; justify-content:flex-end; }
+
+  /* Memory Match UI */
+  .mm-wrap { padding: 14px; }
+  .mm-top {
+    display:flex; align-items:center; justify-content:space-between;
+    gap: 10px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .mm-stat { display:flex; gap: 10px; flex-wrap:wrap; }
+  .mm-chip {
+    border: 1px solid rgba(255,255,255,.12);
+    background: rgba(255,255,255,.04);
+    padding: 8px 10px;
+    border-radius: 999px;
+    color: rgba(255,255,255,.85);
+    font-weight: 700;
+  }
+  .mm-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    width: min(520px, 100%);
+    margin: 0 auto;
+  }
+  @media (max-width: 420px) { .mm-grid { gap: 10px; } }
+
+  .mm-card {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    perspective: 900px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .mm-card[disabled] { cursor: not-allowed; opacity: .85; }
+
+  .mm-inner {
+    position: absolute; inset: 0;
+    transform-style: preserve-3d;
+    transition: transform 220ms cubic-bezier(.2,.9,.2,1);
+  }
+  .mm-card.flipped .mm-inner { transform: rotateY(180deg); }
+  .mm-face {
+    position: absolute; inset: 0;
+    backface-visibility: hidden;
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 10px 28px rgba(0,0,0,.35);
+    display:flex; align-items:center; justify-content:center;
+    user-select: none;
+  }
+  .mm-back {
+    background: radial-gradient(120px 120px at 30% 20%, rgba(124,58,237,.35), rgba(2,6,23,.92));
+  }
+  .mm-front {
+    transform: rotateY(180deg);
+    background: rgba(255,255,255,.06);
+  }
+  .mm-emoji { font-size: clamp(22px, 7vw, 40px); }
+
+  .mm-card.matched .mm-face { border-color: rgba(34,197,94,.45); box-shadow: 0 0 0 2px rgba(34,197,94,.14) inset; }
+  .mm-card.bad .mm-face { border-color: rgba(239,68,68,.5); }
+
+  .mm-overlay {
+    position: absolute;
+    inset: 14px;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    background: rgba(0,0,0,.45);
+    backdrop-filter: blur(6px);
+    border-radius: 16px;
+  }
+  .mm-overlay.show { display:flex; }
+  .mm-modal {
+    width: min(360px, calc(100% - 36px));
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.14);
+    background: rgba(2,6,23,.9);
+    padding: 14px;
+  }
+  .mm-modal h2 { margin: 0 0 6px; font-size: 18px; }
+  .mm-modal p { margin: 0 0 12px; color: rgba(255,255,255,.75); }
+  .mm-modal .row { display:flex; gap:10px; justify-content:flex-end; }
+
+  /* Global finish modal (all games) */
+  .finish-overlay {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,.55);
+    backdrop-filter: blur(6px);
+    z-index: 50;
+  }
+  .finish-overlay.show { display: flex; }
+  .finish-modal {
+    width: min(420px, calc(100% - 36px));
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,.14);
+    background: rgba(2,6,23,.92);
+    padding: 14px;
+  }
+  .finish-modal h2 { margin: 0 0 6px; font-size: 18px; }
+  .finish-modal p { margin: 0 0 12px; color: rgba(255,255,255,.75); }
+  .finish-modal .row { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
+  .finish-modal input {
+    width: 100%;
+    border: 1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.06);
+    color: #fff;
+    border-radius: 12px;
+    padding: 10px 12px;
+    outline: none;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="container">
+  <div class="game-shell">
+    <div class="game-top">
+      <div>
+        <a class="muted" href="{% url 'game:detail' game.slug %}">← Quay lại</a>
+        <h1>{{ game.icon }} {{ game.title }}</h1>
+        <div class="hint">Controls: {{ game.controls }}</div>
+      </div>
+      <div class="scorebox panel" style="border-color: var(--accent);">
+        <span>Score:</span>
+        <span id="score-display" class="val">0</span>
+        <button class="btn" onclick="if(window.gameRestart) window.gameRestart();">Chơi lại</button>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      {% if game.slug == '2048' %}
+        <div class="g2048-wrap">
+          <div class="g2048-board">
+            <div class="g2048-grid" id="g2048-grid"></div>
+            <div class="g2048-tiles" id="g2048-tiles"></div>
+            <div class="g2048-overlay" id="g2048-overlay">
+              <div class="g2048-modal">
+                <h2 id="g2048-title">Thông báo</h2>
+                <p id="g2048-msg"></p>
+                <div class="row">
+                  <button class="btn" onclick="if(window.gameRestart) window.gameRestart();">Restart</button>
+                  <a class="btn" style="background: var(--accent);" href="{% url 'game:detail' game.slug %}">Xem BXH</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <canvas id="snake-canvas" width="480" height="480" style="display:none"></canvas>
+      {% elif game.slug == 'memory-match' %}
+        <div class="mm-wrap" style="position:relative;">
+          <div class="mm-top">
+            <div class="mm-stat">
+              <div class="mm-chip">Time: <span id="mm-time">00:00</span></div>
+              <div class="mm-chip">Moves: <span id="mm-moves">0</span></div>
+            </div>
+            <button class="btn" onclick="if(window.gameRestart) window.gameRestart();">Restart</button>
+          </div>
+          <div class="mm-grid" id="mm-grid"></div>
+          <div class="mm-overlay" id="mm-overlay">
+            <div class="mm-modal">
+              <h2 id="mm-title">Hoàn thành!</h2>
+              <p id="mm-msg"></p>
+              <div class="row">
+                <button class="btn" onclick="if(window.gameRestart) window.gameRestart();">Chơi lại</button>
+                <a class="btn" style="background: var(--accent);" href="{% url 'game:detail' game.slug %}">Xem BXH</a>
+              </div>
+            </div>
+          </div>
+        </div>
+        <canvas id="snake-canvas" width="480" height="480" style="display:none"></canvas>
+      {% else %}
+        <canvas id="snake-canvas" width="480" height="480"></canvas>
+      {% endif %}
+    </div>
+
+    {% comment %}Chỉ hiển thị nút có chức năng theo từng game{% endcomment %}
+    <div class="panel" style="display:flex; justify-content:center; margin-top:8px;">
+      {% if game.slug == 'snake' %}
+        <div class="pad">
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="up">↑</button>
+          </div>
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="left">←</button>
+            <button class="btn pad-btn" data-dir="down">↓</button>
+            <button class="btn pad-btn" data-dir="right">→</button>
+          </div>
+        </div>
+      {% elif game.slug == 'space-shooter' %}
+        <div class="pad">
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="up">Bắn</button>
+          </div>
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="left">←</button>
+            <button class="btn pad-btn" data-dir="right">→</button>
+          </div>
+        </div>
+      {% elif game.slug == 'flappy-bird' %}
+        <div class="pad">
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="up">Nhảy</button>
+          </div>
+        </div>
+      {% elif game.slug == 'gem-hunter' %}
+        <div class="pad">
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="up">↑</button>
+          </div>
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="left">←</button>
+            <button class="btn pad-btn" data-dir="down">↓</button>
+            <button class="btn pad-btn" data-dir="right">→</button>
+          </div>
+        </div>
+      {% elif game.slug == '2048' %}
+        <div class="pad">
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="up">↑</button>
+          </div>
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="left">←</button>
+            <button class="btn pad-btn" data-dir="down">↓</button>
+            <button class="btn pad-btn" data-dir="right">→</button>
+          </div>
+        </div>
+      {% elif game.slug == 'tetris' %}
+        <div class="pad">
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="up">Xoay</button>
+          </div>
+          <div class="pad-row">
+            <button class="btn pad-btn" data-dir="left">←</button>
+            <button class="btn pad-btn" data-dir="down">↓</button>
+            <button class="btn pad-btn" data-dir="right">→</button>
+          </div>
+        </div>
+      {% elif game.slug == 'type-trainer' %}
+        <div class="hint">Gõ từ bằng bàn phím và nhấn Enter.</div>
+      {% elif game.slug == 'memory-match' %}
+        <div class="hint">Dùng chuột / chạm để lật thẻ.</div>
+      {% else %}
+        <div class="hint">Dùng bàn phím để điều khiển.</div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2>Lưu điểm</h2>
+      <div class="hint">Khi bạn muốn lưu, nhập tên và bấm “Lưu”.</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+        <input id="player-name-input" placeholder="Tên người chơi" maxlength="50" />
+        <button id="btn-save-score" class="btn" style="background: var(--accent);">Lưu</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="finish-overlay" id="finish-overlay" aria-hidden="true">
+  <div class="finish-modal">
+    <h2 id="finish-title">Kết thúc</h2>
+    <p id="finish-msg"></p>
+    <div class="hint" style="margin-bottom:8px;">Nhập tên để lưu kỷ lục.</div>
+    <input id="finish-name" maxlength="50" placeholder="Tên người chơi" />
+    <div class="row" style="margin-top:12px;">
+      <button class="btn" id="finish-close">Đóng</button>
+      <button class="btn" id="finish-restart">Chơi lại</button>
+      <button class="btn" id="finish-save" style="background: var(--accent);">Lưu điểm</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const GAME_SLUG = '{{ game.slug }}';
+  const SAVE_URL = '{% url "game:save_score" game.slug %}';
+
+  function getCookie(name) {
+    const value = `; ${document.cookie}`;
+    const parts = value.split(`; ${name}=`);
+    if (parts.length === 2) return parts.pop().split(';').shift();
+    return '';
+  }
+
+  // This assumes each game script exposes window.__gameGetScore()
+  // Snake script currently doesn't, so we fallback to reading #score-display.
+  function getScore() {
+    const el = document.getElementById('score-display');
+    const val = el ? parseInt(el.textContent || '0', 10) : 0;
+    return Number.isFinite(val) ? val : 0;
+  }
+
+  document.getElementById('btn-save-score').addEventListener('click', async () => {
+    const name = (document.getElementById('player-name-input').value || '').trim() || 'Anonymous';
+    const score = getScore();
+    try {
+      const res = await fetch(SAVE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({ score, player_name: name })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'ok') throw new Error(data.message || 'save failed');
+      showToast(`Lưu thành công! Hạng #${data.rank}`);
+      // Sau khi lưu, chờ một chút rồi quay lại trang chi tiết (có bảng xếp hạng)
+      setTimeout(() => {
+        window.location.href = "{% url 'game:detail' game.slug %}";
+      }, 1200);
+    } catch (e) {
+      showToast('Lỗi khi lưu điểm!');
+    }
+  });
+
+  // Global finish modal API: window.gameFinish({score,title,msg})
+  let __finalScore = 0;
+  const finishOverlay = document.getElementById('finish-overlay');
+  const finishTitle = document.getElementById('finish-title');
+  const finishMsg = document.getElementById('finish-msg');
+  const finishName = document.getElementById('finish-name');
+  const btnFinishClose = document.getElementById('finish-close');
+  const btnFinishRestart = document.getElementById('finish-restart');
+  const btnFinishSave = document.getElementById('finish-save');
+
+  function openFinishModal({ score, title, msg } = {}) {
+    __finalScore = Number.isFinite(+score) ? +score : getScore();
+    finishTitle.textContent = title || 'Kết thúc';
+    finishMsg.textContent = msg || `Điểm: ${__finalScore}`;
+    finishOverlay.classList.add('show');
+    setTimeout(() => finishName?.focus(), 50);
+  }
+
+  function closeFinishModal() {
+    finishOverlay.classList.remove('show');
+  }
+
+  window.gameFinish = (payload) => {
+    openFinishModal(payload || {});
+  };
+
+  btnFinishClose?.addEventListener('click', (e) => { e.preventDefault(); closeFinishModal(); });
+  btnFinishRestart?.addEventListener('click', (e) => {
+    e.preventDefault();
+    closeFinishModal();
+    if (window.gameRestart) window.gameRestart();
+  });
+  btnFinishSave?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    const name = (finishName?.value || '').trim() || 'Anonymous';
+    try {
+      const res = await fetch(SAVE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({ score: __finalScore, player_name: name })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'ok') throw new Error(data.message || 'save failed');
+      showToast(`Lưu thành công! Hạng #${data.rank}`);
+      setTimeout(() => {
+        window.location.href = "{% url 'game:detail' game.slug %}";
+      }, 900);
+    } catch (err) {
+      showToast('Lỗi khi lưu điểm!');
+    }
+  });
+</script>
+
+{% if game.slug == 'snake' %}
+  <script src="/static/Game/js/snake.js"></script>
+{% elif game.slug == 'space-shooter' %}
+  <script src="/static/Game/js/space_shooter.js"></script>
+{% elif game.slug == 'flappy-bird' %}
+  <script src="/static/Game/js/flappy_bird.js"></script>
+{% elif game.slug == 'gem-hunter' %}
+  <script src="/static/Game/js/gem_hunter.js"></script>
+{% elif game.slug == '2048' %}
+  <script src="/static/Game/js/game_2048.js"></script>
+{% elif game.slug == 'tetris' %}
+  <script src="/static/Game/js/tetris.js"></script>
+{% elif game.slug == 'type-trainer' %}
+  <script src="/static/Game/js/typing_trainer.js"></script>
+{% elif game.slug == 'memory-match' %}
+  <script src="/static/Game/js/memory_match.js"></script>
+{% endif %}
+{% endblock %}

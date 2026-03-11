@@ -1,0 +1,44 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      {% block title %}
+        GameHub
+      {% endblock %}
+    </title>
+    <link rel="stylesheet" href="{% static 'Game/css/style.css' %}" />
+    {% block extra_head %}
+
+    {% endblock %}
+  </head>
+  <body>
+    <header class="site-header">
+      <a href="{% url 'game:home' %}" class="logo">GameHub</a>
+      <div class="nav-stats">
+        <div>
+          Games <span>{{ total_games|default:'' }}</span>
+        </div>
+      </div>
+    </header>
+
+    {% block content %}
+
+    {% endblock %}
+    <div id="toast"></div>
+    <script>
+      function showToast(msg, duration = 3000) {
+        const t = document.getElementById('toast')
+        t.textContent = msg
+        t.classList.add('show')
+        setTimeout(() => t.classList.remove('show'), duration)
+      }
+    </script>
+    {% block extra_js %}
+
+    {% endblock %}
+  </body>
+</html>

@@ -1,0 +1,52 @@
+{% extends 'Game/base.html' %}
+{% block title %}GameHub - Chơi game miễn phí{% endblock %}
+
+{% block content %}
+<main class="container">
+  <div class="filters">
+    <button class="filter-btn active" data-filter="all">Tất cả</button>
+    {% for g in genres %}
+      <button class="filter-btn" data-filter="{{ g }}">{{ g }}</button>
+    {% endfor %}
+  </div>
+
+  <div class="grid">
+    {% for game in games %}
+      <a
+        class="game-card"
+        data-genre="{{ game.genre }}"
+        href="{% url 'game:detail' game.slug %}"
+        style="--accent:{{ game.accent_color }}; --delay: {{ forloop.counter0 }}00ms;"
+      >
+        <div class="card-top">
+          <span class="card-icon">{{ game.icon }}</span>
+          <span class="card-badge badge-{{ game.difficulty|lower }}">{{ game.difficulty }}</span>
+        </div>
+        <h3 class="card-title">{{ game.title }}</h3>
+        <p class="card-desc">{{ game.short_desc }}</p>
+        <div class="card-meta">
+          <span>Best: <strong>{{ game.get_high_score }}</strong></span>
+          <span>Plays: <strong>{{ game.get_play_count }}</strong></span>
+        </div>
+      </a>
+    {% empty %}
+      <p>Chưa có game nào.</p>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    const f = this.dataset.filter;
+    document.querySelectorAll('.game-card').forEach(c => {
+      c.style.display = (f === 'all' || c.dataset.genre === f) ? '' : 'none';
+    });
+  });
+});
+</script>
+{% endblock %}

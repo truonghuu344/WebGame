@@ -1,0 +1,179 @@
+(function(){               
+// IIFE (Immediately Invoked Function Expression)
+// Bọc code trong function tự gọi → tránh biến bị leak ra global scope
+// Các game khác nhau không ảnh hưởng lẫn nhau
+
+const canvas = document.getElementById('snake-canvas');
+const ctx    = canvas.getContext('2d');  
+// getContext('2d') = lấy context 2D để vẽ
+// ctx là đối tượng chứa tất cả phương thức vẽ
+
+const W = 480, H = 480;   // Kích thước canvas (pixels)
+const S = 20;             // Kích thước 1 ô (20px)
+const COLS = W/S;         // Số cột = 480/20 = 24
+const ROWS = H/S;         // Số hàng = 480/20 = 24
+
+let snake;   // Array các đốt rắn: [{x:10,y:10}, {x:9,y:10}, ...]
+let dir;     // Hướng di chuyển: {x:1, y:0} = sang phải
+let food;    // Vị trí thức ăn: {x:5, y:8}
+let score;
+let speed;   // Tốc độ (ms giữa các tick) — nhỏ = nhanh
+let loop;    // ID của setInterval để có thể clearInterval
+let gameState;  // 'running' | 'over'
+
+function init() {              // Reset game về trạng thái ban đầu
+  snake = [
+    {x:10, y:10},              // Đầu rắn
+    {x:9,  y:10},              // Đốt 2
+    {x:8,  y:10}               // Đốt 3 (đuôi)
+  ];
+  dir   = {x:1, y:0};         // Bắt đầu đi sang phải
+  score = 0;
+  speed = 150;                 // 150ms mỗi tick = ~6.7 lần/giây
+  gameState = 'running';
+  
+  document.getElementById('score-display').textContent = 0;
+  // Cập nhật UI score hiển thị trên trang
+  
+  clearInterval(loop);         // Xóa interval cũ nếu đang chạy
+  loop = setInterval(tick, speed);  
+  // setInterval(fn, ms) = gọi fn() mỗi `speed` milliseconds
+  // Trả về ID để sau dùng clearInterval
+}
+
+function placeFood() {
+  do {
+    food = {
+      x: Math.floor(Math.random() * COLS),  
+      // Math.random() → [0, 1)
+      // *COLS → [0, 24)
+      // Math.floor() → số nguyên [0, 23]
+      y: Math.floor(Math.random() * ROWS)
+    };
+  } while(snake.some(s => s.x === food.x && s.y === food.y));
+  // .some() = trả về true nếu ÍT NHẤT 1 phần tử thỏa điều kiện
+  // Vòng lặp lại nếu thức ăn trùng vị trí với rắn
+}
+
+function tick() {
+  if(gameState !== 'running') return;  // Không làm gì nếu game kết thúc
+  
+  // Tính vị trí đầu mới
+  const head = {
+    x: snake[0].x + dir.x,   // x mới = x cũ + hướng x (0, 1, hoặc -1)
+    y: snake[0].y + dir.y
+  };
+  
+  // Kiểm tra va chạm tường
+  if(head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+    gameOver(); return;
+  }
+  
+  // Kiểm tra va chạm bản thân
+  if(snake.some(s => s.x === head.x && s.y === head.y)) {
+    gameOver(); return;
+  }
+  
+  snake.unshift(head);
+  // unshift() = thêm vào ĐẦU mảng
+  // Rắn "di chuyển" = thêm đầu mới + xóa đuôi cũ
+  
+  if(head.x === food.x && head.y === food.y) {
+    // Ăn được thức ăn
+    score += 10;
+    document.getElementById('score-display').textContent = score;
+    placeFood();              // Tạo thức ăn mới
+    
+    if(score % 50 === 0) {   // Cứ mỗi 50 điểm
+      clearInterval(loop);
+      speed = Math.max(60, speed - 10);  
+      // Math.max(60, ...) = không cho speed nhỏ hơn 60ms (quá nhanh)
+      loop = setInterval(tick, speed);   // Restart với speed mới
+    }
+    // KHÔNG xóa đuôi → rắn dài thêm 1
+  } else {
+    snake.pop();  // pop() = xóa phần tử CUỐI mảng = xóa đuôi → rắn giữ nguyên độ dài
+  }
+  
+  draw();
+}
+
+function draw() {
+  ctx.fillStyle = '#0d0d1a';
+  ctx.fillRect(0, 0, W, H);   // fillRect(x, y, width, height) = xóa canvas
+  
+  // Vẽ lưới
+  ctx.strokeStyle = '#111120';
+  ctx.lineWidth = 0.5;
+  for(let i = 0; i <= COLS; i++) {
+    ctx.beginPath();                    // Bắt đầu đường mới
+    ctx.moveTo(i * S, 0);              // Di chuyển đến điểm đầu
+    ctx.lineTo(i * S, H);             // Vẽ đường đến điểm cuối
+    ctx.stroke();                      // Thực sự vẽ đường lên canvas
+  }
+  
+  // Vẽ thức ăn với hiệu ứng glow
+  ctx.fillStyle = '#ff5522';
+  ctx.shadowColor = '#ff5522';        // Màu của bóng
+  ctx.shadowBlur = 10;                // Độ mờ của bóng (glow effect)
+  ctx.fillRect(food.x*S+2, food.y*S+2, S-4, S-4);
+  ctx.shadowBlur = 0;                 // Reset shadowBlur sau khi vẽ xong
+  
+  // Vẽ từng đốt rắn
+  snake.forEach((seg, i) => {
+    ctx.fillStyle = i === 0 ? '#00ff88' : '#00cc66';
+    // i===0 = đầu rắn (sáng hơn), còn lại = thân
+    if(i === 0) { ctx.shadowColor='#00ff88'; ctx.shadowBlur=12; }
+    roundRect(ctx, seg.x*S+1, seg.y*S+1, S-2, S-2, i===0?6:4);
+    ctx.shadowBlur = 0;
+  });
+}
+
+function roundRect(c, x, y, w, h, r) {  
+// Hàm vẽ hình chữ nhật bo góc (Canvas không có sẵn)
+  c.beginPath();
+  c.moveTo(x+r, y);                    // Điểm bắt đầu (tránh góc)
+  c.lineTo(x+w-r, y);                  // Cạnh trên
+  c.quadraticCurveTo(x+w, y, x+w, y+r);   // Bo góc trên phải
+  c.lineTo(x+w, y+h-r);               // Cạnh phải
+  c.quadraticCurveTo(x+w, y+h, x+w-r, y+h);  // Bo góc dưới phải
+  c.lineTo(x+r, y+h);                 // Cạnh dưới
+  c.quadraticCurveTo(x, y+h, x, y+h-r);  // Bo góc dưới trái
+  c.lineTo(x, y+r);                   // Cạnh trái
+  c.quadraticCurveTo(x, y, x+r, y);  // Bo góc trên trái
+  c.closePath();                      // Đóng đường path
+  c.fill();                           // Tô màu
+}
+
+document.addEventListener('keydown', e => {
+  const m = {                         // Map phím → hướng
+    ArrowUp:    {x:0,  y:-1},
+    ArrowDown:  {x:0,  y:1},
+    ArrowLeft:  {x:-1, y:0},
+    ArrowRight: {x:1,  y:0},
+    w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0}
+    // Hỗ trợ cả WASD
+  };
+  if(m[e.key]) {
+    const nd = m[e.key];
+    // Ngăn đảo chiều 180° (đi phải không được quay trái ngay)
+    if(nd.x !== -dir.x || nd.y !== -dir.y) {
+    // Nếu hướng mới KHÔNG phải ngược chiều hiện tại thì mới đổi
+      dir = nd;
+    }
+    e.preventDefault();  // Ngăn cuộn trang khi nhấn mũi tên
+  }
+  if(e.key === ' ' && gameState === 'over') {
+    init();              // Nhấn Space sau game over → chơi lại
+    e.preventDefault();
+  }
+});
+
+window.gameRestart = init;
+// Gắn hàm init vào window.gameRestart
+// Nút "Chơi lại" trong play_game.html gọi: gameRestart()
+// Cần gắn vào window vì nằm trong IIFE (scope riêng)
+
+init();   // Tự động chạy khi load trang
+
+})();     // Gọi IIFE ngay lập tức

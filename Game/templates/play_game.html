@@ -1,0 +1,45 @@
+{% block extra_head %}
+<style>: root {--accent: {{ game.accent_color }}; } </style>
+{% endblock %}
+
+{% if game.slug == 'snake' %}
+    {% include 'Game/games/snake.html' %}
+{% elif game.slug == 'tiactactoe' %}
+    {% include 'Game/games/tictactoe.html' %}
+{% endif %}
+
+{% block extra_js %}
+<script>
+    const GAME_SLUG = '{{ game.slug }}';
+    const SAVE_URL = '{% url "game:save_score" game.slug %}'
+    const CSRF = '{{ csrf_token }}';
+
+    let final_Score = 0
+    function showSaveModal(score): {
+        finalScore = score;
+        document.getElementById('modal-score-val').textContent = score;
+        document.getElementById('save-modal').style.display = 'flex';
+        document.getElementById('player-name-input').focus();
+    }
+    document.getElementById('btn-save-score').addEventListener('click', async () => {
+        const name = document.getElementById('player-name-input').value.trim() || 'Anonymous';
+        try {
+            const res = await fetch(SAVE_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': CSRF
+                },
+            body: JSON.stringify({
+                score: finalScore,
+                player_name: name
+            })
+            });
+        const data = await res.json();
+        show Toast(`✅ Lưu thành công! Hạng #${data.rank}`)
+        } catch(e) {
+            showToast('❌ Lỗi khi lưu điểm!')
+        }
+    });
+</script>
+{% endblock %}
